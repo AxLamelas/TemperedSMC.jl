@@ -18,6 +18,18 @@
 #   return chain_state, accepted, γ ^ (1/k.n_steps), state
 # end
 
+"""
+    DifferentialEvo <: AbstractIndividualKernel{Val{false}}
+
+Differential Evolution MCMC kernel (gradient-free). Proposes moves along the
+difference of two other particles' positions (ter Braak, 2006)[^Braak2006], with
+occasional "snooker" updates projected along the direction to a third particle,
+including the associated Jacobian correction (ter Braak & Vrugt, 2008)[^BraakVrugt2008].
+
+# References
+[^Braak2006]: ter Braak, C. J. F. (2006). A Markov Chain Monte Carlo version of the genetic algorithm Differential Evolution: easy Bayesian computing for real parameter spaces. *Statistics and Computing*, 16(3), 239–249. https://doi.org/10.1007/s11222-006-8769-1
+[^BraakVrugt2008]: ter Braak, C. J. F. and Vrugt, J. A. (2008). Differential Evolution Markov Chain with snooker updater and fewer chains. *Statistics and Computing*, 18(4), 435–446. https://doi.org/10.1007/s11222-008-9104-9
+"""
 struct DifferentialEvo <: AbstractIndividualKernel{Val{false}} end
 
 init_kernel_state(k::DifferentialEvo,x,scale,particles) = (; scale,particles)
@@ -126,7 +138,17 @@ end
 # end
 
 
-# From https://doi.org/10.48550/arXiv.2410.18929
+"""
+    AbstractAutoStep{G} <: AbstractIndividualKernel{G}
+
+Base type for involutive MCMC kernels with a locally adapted step size, found by
+expanding/contracting the step geometrically until the (jittered) acceptance
+log-ratio falls in a target range, following the AutoStep scheme of
+Liu, Surjanovic, Biron-Lattes, Bouchard-Côté & Campbell (2024)[^Liu2024].
+
+# References
+[^Liu2024]: Liu, T., Surjanovic, N., Biron-Lattes, M., Bouchard-Côté, A. and Campbell, T. (2024). AutoStep: Locally adaptive involutive MCMC. arXiv:2410.18929. https://doi.org/10.48550/arXiv.2410.18929
+"""
 abstract type AbstractAutoStep{G} <: AbstractIndividualKernel{G} end
 
 function init_kernel_state(_::AbstractAutoStep,x,scale,Σ)
@@ -274,6 +296,19 @@ function involution(::AutoStepRWMH,θ,target,x,logp_x,z,Σ)
 	y, logp_y, -z,logα
 end
 
+"""
+    FisherMALA <: AbstractIndividualKernel{Val{true}}
+
+MALA kernel preconditioned by a low-rank recursive estimate of the (inverse)
+empirical Fisher information, updated online from the accepted gradient
+differences, following Titsias (2023)[^Titsias2023]. The step size `σ2` is
+adapted via the Robbins-Monro scheme of Andrieu & Thoms (2008)[^Andrieu2008],
+targeting acceptance rate `αstar`.
+
+# References
+[^Titsias2023]: Titsias, M. K. (2023). Optimal Preconditioning and Fisher Adaptive Langevin Sampling. arXiv:2305.14442.
+[^Andrieu2008]: Andrieu, C. and Thoms, J. (2008). A tutorial on adaptive MCMC. *Statistics and Computing*, 18(4), 343–373. https://doi.org/10.1007/s11222-008-9110-y
+"""
 Base.@kwdef @concrete struct FisherMALA <: AbstractIndividualKernel{Val{true}}
 	λ = 10.
 	αstar = 0.574
@@ -340,6 +375,18 @@ function (k::FisherMALA)(target,chain_state::GradientChainState,state)
 	return GradientChainState(x, logp_x, gradlogp_x), false, α, next_state
 end
 
+"""
+    FisherULA <: AbstractIndividualKernel{Val{true}}
+
+Unadjusted (ULA) counterpart of [`FisherMALA`](@ref): same Fisher-preconditioned
+Langevin proposal (Titsias, 2023)[^Titsias2023] and Robbins-Monro step-size
+adaptation (Andrieu & Thoms, 2008)[^Andrieu2008]), but the Metropolis correction
+`α` is only used to drive the adaptation, not to accept/reject the move.
+
+# References
+[^Titsias2023]: Titsias, M. K. (2023). Optimal Preconditioning and Fisher Adaptive Langevin Sampling. arXiv:2305.14442.
+[^Andrieu2008]: Andrieu, C. and Thoms, J. (2008). A tutorial on adaptive MCMC. *Statistics and Computing*, 18(4), 343–373. https://doi.org/10.1007/s11222-008-9110-y
+"""
 Base.@kwdef @concrete struct FisherULA <: AbstractIndividualKernel{Val{true}}
 	λ = 10.
 	αstar = 0.574
@@ -466,6 +513,18 @@ function (k::ULA)(target,chain_state::GradientChainState,state)
 	return GradientChainState(y, logp_y, gradlogp_y), true, α, state
 end
 
+"""
+    PathDelayedRejection <: AbstractIndividualKernel{Val{false}}
+
+Gradient-free delayed-rejection Metropolis-Hastings kernel: on rejection, a
+further proposal is attempted from a shrunk proposal distribution (scaled by
+`factor` at each of the `n_stages`), with the acceptance ratio corrected so
+that the chain still targets the correct distribution
+(Green & Mira, 2001)[^GreenMira2001].
+
+# References
+[^GreenMira2001]: Green, P. J. and Mira, A. (2001). Delayed rejection in reversible jump Metropolis-Hastings. *Biometrika*, 88(4), 1035–1053. https://doi.org/10.1093/biomet/88.4.1035
+"""
 Base.@kwdef @concrete struct PathDelayedRejection <: AbstractIndividualKernel{Val{false}}
 	proposal_dist = Normal()
 	n_stages = 4
@@ -562,6 +621,18 @@ function (k::RWMH)(target,chain_state::ChainState,C::PDMat)
 	return ChainState(x, logp_x), false, α, C
 end
 
+"""
+    SliceSampling <: AbstractIndividualKernel{Val{false}}
+
+Gradient-free kernel implementing (multivariate, single-direction) slice
+sampling with the stepping-out and shrinkage procedures of
+Neal (2003)[^Neal2003]. The slice direction is drawn from a zero-mean normal
+whitened by the supplied metric; `m` bounds the number of stepping-out
+log-density evaluations.
+
+# References
+[^Neal2003]: Neal, R. M. (2003). Slice sampling. *The Annals of Statistics*, 31(3), 705–767. https://doi.org/10.1214/aos/1056562461
+"""
 Base.@kwdef @concrete struct SliceSampling <: AbstractIndividualKernel{Val{false}}
 	m = 20 # Determines the maximum number of log density evaluation in the stepping-out procedure
 end

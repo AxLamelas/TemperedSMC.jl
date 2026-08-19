@@ -27,6 +27,19 @@ function estimate_metric(c::ParticleCov,samples,weights,_,xs,_)
 	end
 end
 
+"""
+    KernelCov <: AbstractMetric
+
+Position-dependent covariance estimate computed in an RBF kernel feature space,
+following Kernel Adaptive Metropolis-Hastings (Sejdinovic, Strathmann, Garcia,
+Andrieu & Gretton, 2014)[^Sejdinovic2014]. Falls back to a `γ`-shrunk diagonal
+variance estimate when a starting point has no nearby reference particles.
+Reference particles are subsampled to `max_samples` via `resampler` for large
+populations.
+
+# References
+[^Sejdinovic2014]: Sejdinovic, D., Strathmann, H., Garcia, M. L., Andrieu, C. and Gretton, A. (2014). Kernel Adaptive Metropolis-Hastings. *Proceedings of the 31st International Conference on Machine Learning (ICML)*, PMLR 32(1), 1665–1673.
+"""
 Base.@kwdef @concrete struct KernelCov <: AbstractMetric
   max_samples = 1000
   resampler = ResidualResampler()
@@ -73,6 +86,17 @@ function estimate_metric(c::KernelCov,samples,weights,_,xs,_)
   end
 end
 
+"""
+    EmpiricalFisher <: AbstractMetric
+
+Metric given by the inverse of the empirical Fisher information, estimated as
+the average outer product of the particles' log-target gradients. This is the
+optimal preconditioner for Langevin diffusion under expected squared jump
+distance, per Titsias (2023)[^Titsias2023].
+
+# References
+[^Titsias2023]: Titsias, M. K. (2023). Optimal Preconditioning and Fisher Adaptive Langevin Sampling. arXiv:2305.14442.
+"""
 struct EmpiricalFisher <: AbstractMetric end
 
 function estimate_metric(c::EmpiricalFisher,samples,weights,states::AbstractVector{<:GradientChainState},xs,_)
@@ -84,6 +108,15 @@ function estimate_metric(c::EmpiricalFisher,samples,weights,states::AbstractVect
 	Fill(ensure_posdef_and_invert(F),length(xs))
 end
 
+"""
+    DiagEmpiricalFisher <: AbstractMetric
+
+Diagonal approximation of [`EmpiricalFisher`](@ref) (Titsias, 2023)[^Titsias2023]:
+uses only the elementwise squared gradients rather than the full outer product.
+
+# References
+[^Titsias2023]: Titsias, M. K. (2023). Optimal Preconditioning and Fisher Adaptive Langevin Sampling. arXiv:2305.14442.
+"""
 struct DiagEmpiricalFisher <: AbstractMetric end
 
 function estimate_metric(c::DiagEmpiricalFisher,samples,weights,states::AbstractVector{<:GradientChainState},xs,_)

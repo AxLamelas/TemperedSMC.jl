@@ -48,6 +48,40 @@ _copy_state(state::SMCState) = SMCState(
   state.acceptance_rate, state.trcov_reweight, state.trcov_mcmc, state.resampled,
   state.t_reweight, state.t_metric, state.t_mcmc, state.t_adapt, state.t_total, state.n_steps)
 
+"""
+    smc(seq, ref_logdensity, initial_samples; kwargs...)
+
+Run traditional (non waste-free) tempered Sequential Monte Carlo.
+
+Propagates a population of `initial_samples` through the sequence of distributions
+`seq` (started from `ref_logdensity`, typically the prior), reweighting, resampling
+(when the effective sample size drops below `resampling_α * n_samples`, following
+`resampler`) and rejuvenating the particles with `mcmc_kernel` at every step.
+The generic algorithm, its evidence accumulation at resampling steps
+(`log((1/N) ∑ w_n`, eq. (10.3)), and the CESS-driven adaptive tempering schedule
+follow Chopin & Papaspiliopoulos (2020)[^Chopin2020], with the bisection on the
+conditional ESS from Zhou, Johansen & Aston (2016)[^Zhou2016].
+
+When `adapt_mcmc_steps=true`, the number of rejuvenation steps per tempering
+iteration is chosen adaptively by running the kernel until the population's mean
+squared jump distance stabilizes, in the spirit of the adaptive SMC sampler of
+Fearnhead & Taylor (2013)[^Fearnhead2013].
+
+# Keyword arguments
+- `mcmc_kernel`: an `AbstractIndividualKernel` or `AbstractPopulationKernel` used to rejuvenate particles.
+- `metric_estimator`: an `AbstractMetric` used to precondition `mcmc_kernel`.
+- `ker_parameters`: an `AbstractKernelParameters` strategy adapting the kernel's step size/scale.
+- `resampler`: an `AbstractResampler`.
+- `resampling_α`: ESS threshold (as a fraction of `n_samples`) triggering resampling.
+- `mcmc_steps`: (maximum) number of MCMC steps per tempering iteration.
+- `adapt_mcmc_steps`: if `true`, adapt the number of MCMC steps via MSJD stabilization.
+- `store_trace`: if `true`, return the full history of `SMCState`s instead of only the final one.
+
+# References
+[^Chopin2020]: Chopin, N. and Papaspiliopoulos, O. (2020). *An Introduction to Sequential Monte Carlo*. Springer Series in Statistics. Springer.
+[^Zhou2016]: Zhou, Y., Johansen, A. M. and Aston, J. A. D. (2016). Toward Automatic Model Comparison: An Adaptive Sequential Monte Carlo Approach. *Journal of Computational and Graphical Statistics*, 25(3), 701–726. https://doi.org/10.1080/10618600.2015.1060885
+[^Fearnhead2013]: Fearnhead, P. and Taylor, B. M. (2013). An Adaptive Sequential Monte Carlo Sampler. *Bayesian Analysis*, 8(2), 411–438. https://doi.org/10.1214/13-BA814
+"""
 function smc(seq::AbstractDistributionSequence,ref_logdensity,initial_samples::AbstractMatrix;
 			 mcmc_kernel::AbstractMCMCKernel = RWMH(),
 			 metric_estimator::AbstractMetric = _default_metric_estimator(size(initial_samples)...),
@@ -234,6 +268,28 @@ function smc(seq::AbstractDistributionSequence,ref_logdensity,initial_samples::A
 	return state
 end
 
+"""
+    waste_free_smc(seq, ref_logdensity, initial_samples; kwargs...)
+
+Run waste-free Sequential Monte Carlo (Dau & Chopin, 2022)[^Dau2022].
+
+Unlike `smc`, only `n_starting` particles are resampled at every tempering step;
+each is used to seed an MCMC chain of length `n_samples / n_starting`, and *every*
+state along all chains (not just the final one) is kept as part of the new particle
+population. This reuses the intermediate MCMC states that traditional SMC discards,
+improving sample efficiency at fixed computational budget.
+
+# Keyword arguments
+- `mcmc_kernel`: an `AbstractIndividualKernel` or `AbstractPopulationKernel` used to rejuvenate particles.
+- `metric_estimator`: an `AbstractMetric` used to precondition `mcmc_kernel`.
+- `ker_parameters`: an `AbstractKernelParameters` strategy adapting the kernel's step size/scale.
+- `resampler`: an `AbstractResampler`.
+- `n_starting`: number of particles resampled/chains started at each tempering step (defaults to `N^(1/3)`, as suggested by Dau & Chopin, 2022).
+- `store_trace`: if `true`, return the full history of `SMCState`s instead of only the final one.
+
+# References
+[^Dau2022]: Dau, H.-D. and Chopin, N. (2022). Waste-free Sequential Monte Carlo. *Journal of the Royal Statistical Society Series B*, 84(1), 114–148. https://doi.org/10.1111/rssb.12475
+"""
 function waste_free_smc(seq::AbstractDistributionSequence,ref_logdensity,initial_samples::AbstractMatrix;
 						mcmc_kernel::AbstractMCMCKernel = RWMH(),
 						metric_estimator::AbstractMetric = _default_metric_estimator(size(initial_samples)...),

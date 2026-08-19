@@ -4,7 +4,19 @@ function get_parameters(::AbstractKernelParameters) end
 function update_parameters!(adpt::AbstractKernelParameters,chains,Σ) end
 function improve_acceptance!(adpt::AbstractKernelParameters) end
 
-struct ScaleAdaptation{T<:Real} <: AbstractKernelParameters 
+"""
+    ScaleAdaptation{T<:Real} <: AbstractKernelParameters
+
+Per-particle scale adaptation following the adaptive SMC sampler of
+Fearnhead & Taylor (2013)[^Fearnhead2013]: scales are resampled from a mixture of
+Gamma distributions weighted by a Rao-Blackwellized estimate of each particle's
+expected squared jump distance (ESJD), so that particles near a well-performing
+scale are more likely to propagate it.
+
+# References
+[^Fearnhead2013]: Fearnhead, P. and Taylor, B. M. (2013). An Adaptive Sequential Monte Carlo Sampler. *Bayesian Analysis*, 8(2), 411–438. https://doi.org/10.1214/13-BA814
+"""
+struct ScaleAdaptation{T<:Real} <: AbstractKernelParameters
 	w::Vector{T}
 	scales::Vector{T}
 	tmp::Vector{T}

@@ -45,7 +45,11 @@ end
 	_next_β(state::SMCstate, metric_target)
 
 Compute the next value for `β` and the nominal weights `w` using bisection.
-Uses the conditional effective sample size (https://www.jstor.org/stable/44861887) as a metric.
+Uses the conditional effective sample size as a metric, targeting `metric_target`
+(Zhou, Johansen & Aston, 2016)[^Zhou2016].
+
+# References
+[^Zhou2016]: Zhou, Y., Johansen, A. M. and Aston, J. A. D. (2016). Toward Automatic Model Comparison: An Adaptive Sequential Monte Carlo Approach. *Journal of Computational and Graphical Statistics*, 25(3), 701–726. https://doi.org/10.1080/10618600.2015.1060885
 """
 function _next_β(state::TemperedState,lw,metric_target)
 	β = state.β[end]
@@ -119,6 +123,16 @@ end
 # TODO: define a more general interface that allows the calculation of any γ_i / γ_j instead on only γ_i / γ_i-1
 # which would be usefull to allow Persistent Sampling
 
+"""
+    KLAdaptiveTempering{D} <: AbstractDistributionSequence
+
+Alternative tempering schedule (original to this package, unpublished) that
+picks the next `β` by bounding an approximate KL-divergence step: `Δβ` is chosen
+so that `Δβ^2 * var(ℓ) ≈ 2δ`, where `var(ℓ)` is the weighted variance of the
+per-particle unnormalized log-densities `ℓ` under the current importance
+weights. Compare with [`AdaptiveTempering`](@ref), which instead bisects on the
+conditional ESS of Zhou, Johansen & Aston (2016).
+"""
 struct KLAdaptiveTempering{D} <: AbstractDistributionSequence
 	ℓ::D
 	δ::Float64

@@ -176,8 +176,6 @@ A benchmark suite in `benchmark/` profiles performance per log-density call.
 
 ## References
 
-Full texts for these are collected in `references/`.
-
 - Chopin, N. and Papaspiliopoulos, O. (2020). *An Introduction to Sequential
   Monte Carlo*. Springer Series in Statistics. Springer.
 - Dau, H.-D. and Chopin, N. (2022). Waste-free Sequential Monte Carlo. *Journal

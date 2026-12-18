@@ -29,3 +29,5 @@ JuliaLocalPreferences.toml
 
 references/
 .claude/
+
+docs/algorithm_reference.md
